@@ -1,0 +1,6 @@
+{
+  "redirects": [
+    { "source": "/", "destination": "https://startupmap-prototype.vercel.app/cms", "permanent": false },
+    { "source": "/:path*", "destination": "https://startupmap-prototype.vercel.app/cms", "permanent": false }
+  ]
+}
