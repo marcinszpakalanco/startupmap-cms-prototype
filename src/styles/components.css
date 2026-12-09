@@ -1,0 +1,81 @@
+/* Serenity components for the prototype, styled with tokens only; states come from React Aria's data attributes
+   (hovered, pressed, disabled, pending, invalid, focus-within, focus-visible).
+   Add a component here when a screen needs it: its properties and states from get_component, every value from find_tokens. */
+
+/* Button (get_component "Button"): size l is Component height/Field/L; the pill (Corner radius/Control/Full) by default, isSquare takes the size radius (Corner radius/Height/Field; RQ-066, Nov 15, 2026) */
+.srn-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--component-height-field-m);
+  padding-inline: var(--gap-16);
+  border: var(--stroke-default) solid transparent;
+  border-radius: var(--radius-control-full);
+  cursor: pointer;
+}
+.srn-button.srn-size-l { min-height: var(--component-height-field-l); }
+.srn-button.srn-button--square { border-radius: var(--radius-height-field-m); }
+.srn-button.srn-button--square.srn-size-l { border-radius: var(--radius-height-field-l); }
+.srn-button:is([data-disabled], [data-pending]) { cursor: default; }
+.srn-button-label { display: inline-flex; align-items: center; gap: var(--gap-8); }
+.srn-button--solid-primary { background: var(--color-fill-inverse-default); color: var(--color-text-oninverse-default); }
+.srn-button--solid-primary[data-hovered] { background: var(--color-fill-inverse-hover); }
+.srn-button--solid-primary[data-pressed] { background: var(--color-fill-inverse-pressed); }
+.srn-button--solid-primary[data-disabled] { background: var(--color-fill-inverse-disabled); color: var(--color-text-oninverse-disabled); }
+.srn-button--outlined-secondary { background: var(--color-surface-default); border-color: var(--color-stroke-default); color: var(--color-text-primary); }
+.srn-button--outlined-secondary[data-hovered] { background: var(--color-fill-tertiary-hover); }
+.srn-button--outlined-secondary[data-pressed] { background: var(--color-fill-tertiary-pressed); }
+
+/* Button: Icon, ghost secondary, size xs */
+.srn-button-icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--size-32);
+  height: var(--size-32);
+  border: var(--stroke-default) solid transparent;
+  border-radius: var(--radius-control-full);
+  background: transparent;
+  color: var(--color-icon-secondary);
+  cursor: pointer;
+}
+.srn-button-icon[data-hovered] { background: var(--color-fill-tertiary-hover); }
+.srn-button-icon[data-pressed] { background: var(--color-fill-tertiary-pressed); }
+
+/* ProgressCircle, isIndeterminate */
+.srn-progress-circle-wrap { display: inline-grid; }
+.srn-progress-circle {
+  display: inline-block;
+  width: var(--size-20);
+  height: var(--size-20);
+  border: var(--stroke-strong) solid currentColor;
+  border-block-start-color: transparent;
+  border-radius: var(--radius-control-full);
+}
+
+/* TextField (get_component "TextField"): the Group is the box */
+.srn-field { display: flex; flex-direction: column; gap: var(--gap-8); }
+.srn-field-label { color: var(--color-text-primary); }
+.srn-field-group {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  min-height: var(--component-height-field-m);
+  padding-inline: var(--gap-12);
+  border: var(--stroke-default) solid var(--color-stroke-control);
+  border-radius: var(--radius-height-field-m);
+  background: var(--color-surface-default);
+}
+.srn-field-group.srn-size-l { min-height: var(--component-height-field-l); border-radius: var(--radius-height-field-l); }
+.srn-field-group[data-invalid] { border-color: var(--color-stroke-danger-default); }
+.srn-input {
+  flex: 1;
+  min-width: var(--gap-0);
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-primary);
+}
+.srn-input::placeholder { color: var(--color-text-tertiary); }
+.srn-field-suffix { display: inline-flex; margin-inline-end: calc(var(--gap-4) * -1); }
+.srn-field-description { color: var(--color-text-secondary); }
+.srn-field-error { color: var(--color-text-danger); }

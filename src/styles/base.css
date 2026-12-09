@@ -1,0 +1,24 @@
+/* Page base for a Serenity prototype. Every value is a token; lint_styles checks it. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: var(--gap-0, 0); }
+body {
+  background: var(--color-surface-default);
+  color: var(--color-text-primary);
+  font-family: var(--type-family-body);
+  -webkit-font-smoothing: antialiased;
+}
+.srn-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--gap-24);
+}
+.srn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-24);
+  width: 100%;
+  max-width: var(--size-320);
+}
