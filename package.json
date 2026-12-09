@@ -10,6 +10,7 @@
     "qa": "node qa/qa.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "^4.5.15",
     "@internationalized/date": "^3.12.4",
     "react": "18.3.1",
     "react-aria-components": "^1.5.0",

@@ -1,144 +1,176 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button as AriaButton, ComboBox, Input, Popover, ListBox, ListBoxItem, MenuTrigger, Menu, MenuItem, Separator,
-  Modal, ModalOverlay, Dialog, Heading, Calendar, CalendarGrid, CalendarCell, Select, SelectValue, Label, Switch,
-  TooltipTrigger, Tooltip, ToggleButton, TextField as AriaTextField, Group, FieldError, Link, Text,
+  Button as RButton, ComboBox, Input, Popover, ListBox, ListBoxItem, MenuTrigger, Menu, MenuItem, Separator,
+  Modal, ModalOverlay, Dialog, Heading, Select, SelectValue, Switch, TooltipTrigger, Tooltip, OverlayArrow, ToggleButton,
 } from 'react-aria-components';
-import { today, getLocalTimeZone, CalendarDate } from '@internationalized/date';
-import { Button, ButtonIcon } from './serenity/Button.jsx';
-import { TextField } from './serenity/TextField.jsx';
-import { Icon } from './icons.jsx';
+import { Icon, Logo } from './icons.jsx';
 
 const cx = (...a) => a.filter(Boolean).join(' ');
 
-// ---------- data ----------
+// ---------- data (copy as in Figma) ----------
 const AUTHORS = [
-  { id: 'ee', name: 'Eric Eldon', initials: 'EE' },
-  { id: 'ar', name: 'Alan Rutledge', initials: 'AR' },
-  { id: 'a1', name: 'Author 1 Updated', initials: 'A1' },
-  { id: 'da', name: 'Demo Author 4567', initials: 'DA' },
-  { id: 'ta', name: 'Test author A', initials: 'TA' },
+  { id: 'ee', name: 'Eric Eldon', photo: 'eric-eldon' },
+  { id: 'ar', name: 'Alan Rutledge', photo: 'alan-rutledge' },
+  { id: 'a1', name: 'Author 1 Updated', photo: 'author-1' },
+  { id: 'da', name: 'Demo Author 4567', photo: 'demo-author' },
+  { id: 'ta', name: 'Test author A', photo: 'test-author' },
 ];
 const FUNDS = ['AVCF5', 'AVCF6', 'AAVCF1', 'AAVCF2', 'AAVCF3', 'AAVCF4'];
 const TAGS = ['Healthcare', 'AI', 'Fintech', 'Climate', 'Deeptech'];
 const TAKEN = ['medvision-update', 'portfolio-roundup'];
-const TIMES = Array.from({ length: 21 }, (_, i) => { const m = 8 * 60 + i * 30; const h = Math.floor(m / 60); const mm = m % 60; return { id: m, label: `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}` }; });
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MON = MONTHS.map((m) => m.slice(0, 3));
+const TIMES = Array.from({ length: 48 }, (_, i) => i * 30);
+const TZS = ['UTC +1, Central European Time', 'UTC +0, Greenwich Mean Time', 'UTC −5, Eastern Time', 'UTC −8, Pacific Time'];
+const TZ_SHORT = { 'UTC +1, Central European Time': 'CET', 'UTC +0, Greenwich Mean Time': 'GMT', 'UTC −5, Eastern Time': 'ET', 'UTC −8, Pacific Time': 'PT' };
 const TITLE = 'AI-powered diagnostics reshape healthcare market';
 const BODY = 'The healthcare diagnostics industry is undergoing a fundamental shift. Traditional diagnostic workflows that once relied heavily on manual analysis and subjective interpretation are rapidly giving way to AI-driven platforms capable of delivering faster, more accurate results at a fraction of the cost. At the center of this transformation is MedVision, one of our earliest Fund I investments.';
-const NOW = new CalendarDate(2026, 12, 9);
-const NOW_MIN = 10 * 60;
+// demo "now" — the moment the Figma screens show (Dec 8, 2026, 1:30 PM)
+const TODAY = { y: 2026, m: 12, d: 8 };
+const NOW_MIN = 13 * 60 + 30;
 
-const slugify = (t) => t.toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-').slice(0, 100) || 'draft';
-const fmtDate = (d) => (d ? `${TIMES.find((t) => t.id === d.time)?.label} ${MONTHS[d.date.month - 1]} ${d.date.day}, ${d.date.year} CET` : null);
-const isFuture = (d) => d && (d.date.compare(NOW) > 0 || (d.date.compare(NOW) === 0 && d.time > NOW_MIN));
-const isPast = (d) => d && (d.date.compare(NOW) < 0);
+const pad = (n) => String(n).padStart(2, '0');
+const t12 = (min, upper) => { const h = Math.floor(min / 60); const m = min % 60; const ap = h < 12 ? 'am' : 'pm'; return `${((h + 11) % 12) + 1}:${pad(m)}${upper ? ' ' + ap.toUpperCase() : ap}`; };
+const cmpDay = (a, b) => (a.y - b.y) || (a.m - b.m) || (a.d - b.d);
+// "Dec 15, 2026, 9:00 AM CET" — the format the Figma screens use
+const fmtDate = (v) => (v ? `${MON[v.m - 1]} ${v.d}, ${v.y}, ${t12(v.time, true)} ${TZ_SHORT[v.tz] || 'CET'}` : null);
+const isFuture = (v) => v && (cmpDay(v, TODAY) > 0 || (cmpDay(v, TODAY) === 0 && v.time > NOW_MIN));
+const isPast = (v) => v && cmpDay(v, TODAY) < 0;
+const slugify = (t) => t.toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-').slice(0, 100) || 'untitled';
 const validSlug = (s) => {
   if (!/^[a-z0-9-]*$/.test(s)) return 'Use lowercase letters, numbers and hyphens only';
   if (s.length < 3 || s.length > 100) return 'URL must be 3–100 characters';
   if (TAKEN.includes(s)) return 'This URL is already used';
   return null;
 };
-const token = () => Math.random().toString(36).slice(2, 6) + '-' + Math.random().toString(36).slice(2, 6);
+const token = () => { const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; const r = (n) => Array.from({ length: n }, () => c[Math.floor(Math.random() * c.length)]).join(''); return `${r(4)}-${r(4)}-${r(4)}`; };
 
-const EMPTY_POST = { title: TITLE, author: null, date: null, funds: [], fundsTouched: false, slug: null, locked: false, tags: [], status: 'draft', dirty: false, share: { on: false, link: null, viewers: [] } };
-const FILLED = { ...EMPTY_POST, author: 'ee', funds: ['AVCF5', 'AVCF6'], tags: ['Healthcare', 'AI'] };
+const D = (y, m, d, time = 9 * 60) => ({ y, m, d, time, tz: TZS[0] });
+const EMPTY_POST = { title: TITLE, author: null, date: null, funds: [], fundsTouched: false, slug: null, locked: false, tags: [], status: 'draft', dirty: false, authorRequired: false, share: { on: false, link: null, viewers: [] } };
+const FILLED = { ...EMPTY_POST, slug: slugify(TITLE), author: 'ee', date: D(2026, 12, 8, 13 * 60 + 30), funds: ['AVCF5', 'AVCF6'], tags: ['Healthcare', 'AI'] };
+const PUBLISHED = { ...FILLED, status: 'published' };
+const LINK = '7kQ2-mR9x-a4Lp';
 const VIEWERS = [
-  { email: 'anna@northwind.vc', first: '10:12am Dec 3, 2026', last: '9:40am Dec 8, 2026', opens: 4 },
-  { email: 'j.kim@harborlp.com', first: '4:05pm Dec 4, 2026', last: '4:05pm Dec 4, 2026', opens: 1 },
-  { email: 'mark@ridgecap.com', first: '11:30am Dec 6, 2026', last: '8:02am Dec 7, 2026', opens: 2 },
+  { email: 'anna@northwind.vc', opens: 4, last: '9:40am Dec 8, 2026' },
+  { email: 'j.kim@harborlp.com', opens: 1, last: '4:05pm Dec 4, 2026' },
+  { email: 'mark@ridgecap.com', opens: 2, last: '8:02am Dec 7, 2026' },
 ];
 
-// Every scenario: its post, the screen and what is open. The panel (press ?) lists them.
+// Every scenario of the Figma section. ?screen=<id> opens one; press ? for the list.
 export const PRESETS = {
   editor: { post: EMPTY_POST },
   'author-open': { post: EMPTY_POST, editing: 'author' },
-  'date-open': { post: { ...EMPTY_POST, author: 'ee' }, editing: 'date' },
-  'funds-open': { post: { ...EMPTY_POST, author: 'ee' }, editing: 'funds' },
-  'url-open': { post: FILLED, editing: 'url' },
-  'tags-open': { post: FILLED, editing: 'tags' },
+  'author-change': { post: { ...EMPTY_POST, author: 'ee' }, editing: 'author' },
+  'date-open': { post: EMPTY_POST, editing: 'date' },
+  'date-scheduled': { post: { ...EMPTY_POST, date: D(2026, 12, 15) } },
+  'date-backdated': { post: { ...EMPTY_POST, date: D(2026, 3, 3) } },
+  'date-republish': { post: { ...PUBLISHED, date: D(2026, 12, 10), dirty: true } },
+  'funds-open': { post: EMPTY_POST, editing: 'funds' },
+  'funds-empty-lps': { post: { ...EMPTY_POST, fundsTouched: true } },
+  'funds-many': { post: { ...EMPTY_POST, funds: FUNDS } },
+  'url-auto': { post: { ...EMPTY_POST } },
+  'url-open': { post: EMPTY_POST, editing: 'url' },
+  'url-taken': { post: EMPTY_POST, editing: 'url', urlDraft: 'medvision-update', urlSubmit: true },
+  'url-locked': { post: { ...EMPTY_POST, slug: 'ai-diagnostics-medvision', locked: true } },
+  'tags-open': { post: EMPTY_POST, editing: 'tags' },
   'filled-draft': { post: FILLED },
-  scheduled: { post: { ...FILLED, date: { date: new CalendarDate(2026, 12, 15), time: 9 * 60 }, status: 'published' } },
-  published: { post: { ...FILLED, status: 'published', date: { date: NOW, time: 9 * 60 } } },
-  'published-changes': { post: { ...FILLED, status: 'published', dirty: true, date: { date: NOW, time: 9 * 60 } } },
-  'publish-blocked': { post: { ...EMPTY_POST, funds: ['AVCF5'] }, dialog: 'blocked' },
-  'share-off': { post: { ...FILLED, status: 'published' }, dialog: 'share' },
-  'share-on': { post: { ...FILLED, status: 'published', share: { on: true, link: '7kQ2-mR9x', viewers: [] } }, dialog: 'share' },
-  'share-viewers': { post: { ...FILLED, status: 'published', share: { on: true, link: '7kQ2-mR9x', viewers: VIEWERS } }, dialog: 'share' },
-  gate: { post: { ...FILLED, status: 'published', share: { on: true, link: '7kQ2-mR9x', viewers: [] } }, screen: 'gate' },
-  unlocked: { post: { ...FILLED, status: 'published', share: { on: true, link: '7kQ2-mR9x', viewers: [] } }, screen: 'unlocked' },
-  inactive: { post: { ...FILLED, status: 'published' }, screen: 'inactive' },
+  scheduled: { post: { ...FILLED, date: D(2026, 12, 15), status: 'published' } },
+  published: { post: PUBLISHED },
+  'published-changes': { post: { ...PUBLISHED, dirty: true } },
+  'menu-draft': { post: FILLED, menu: true },
+  'menu-published': { post: PUBLISHED, menu: true },
+  'publish-blocked': { post: EMPTY_POST, dialog: 'blocked' },
+  'share-off': { post: PUBLISHED, dialog: 'share' },
+  'share-on': { post: { ...PUBLISHED, share: { on: true, link: LINK, viewers: [] } }, dialog: 'share' },
+  'share-viewers': { post: { ...PUBLISHED, share: { on: true, link: LINK, viewers: VIEWERS } }, dialog: 'share' },
+  'share-off-confirm': { post: { ...PUBLISHED, share: { on: true, link: LINK, viewers: VIEWERS } }, dialog: 'share-off' },
+  gate: { post: { ...PUBLISHED, share: { on: true, link: LINK, viewers: [] } }, screen: 'gate' },
+  'gate-error': { post: { ...PUBLISHED, share: { on: true, link: LINK, viewers: [] } }, screen: 'gate', gateEmail: 'anna@northwind.co' },
+  unlocked: { post: { ...PUBLISHED, share: { on: true, link: LINK, viewers: [] } }, screen: 'unlocked' },
+  inactive: { post: PUBLISHED, screen: 'inactive' },
 };
 export const SCENARIOS = [
-  { group: 'Editor', items: [['editor', 'Empty post'], ['filled-draft', 'All properties set'], ['author-open', 'Pick an author'], ['date-open', 'Set the date'], ['funds-open', 'Assign funds'], ['url-open', 'Edit the URL'], ['tags-open', 'Add tags']] },
-  { group: 'Publishing', items: [['publish-blocked', 'Publish without an author'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['published-changes', 'Unpublished changes']] },
-  { group: 'Share with a prospect', items: [['share-off', 'Sharing off'], ['share-on', 'Sharing on, no viewers'], ['share-viewers', 'Viewer list']] },
-  { group: 'Prospect', items: [['gate', 'Email gate'], ['unlocked', 'Post unlocked'], ['inactive', 'Link turned off']] },
+  { group: 'Editor', items: [['editor', 'All properties empty'], ['filled-draft', 'All properties filled']] },
+  { group: 'Author', items: [['author-open', 'List opens'], ['author-change', 'Change or remove']] },
+  { group: 'Date', items: [['date-open', 'Picker opens'], ['date-scheduled', 'Future date → Scheduled'], ['date-backdated', 'Past date (backdated)'], ['date-republish', 'Published, date changed']] },
+  { group: 'Funds', items: [['funds-open', 'List opens'], ['funds-empty-lps', 'No fund = every LP'], ['funds-many', 'Many funds']] },
+  { group: 'URL', items: [['url-open', 'Edit the URL'], ['url-taken', 'Already used → suggestions'], ['url-locked', 'Locked']] },
+  { group: 'Tags', items: [['tags-open', 'List opens']] },
+  { group: 'Top bar & actions', items: [['menu-draft', 'Post actions (draft)'], ['publish-blocked', 'Publish blocked'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['published-changes', 'Unpublished changes']] },
+  { group: 'Share with a prospect', items: [['menu-published', '⋮ → Share'], ['share-off', 'Sharing off'], ['share-on', 'Sharing on'], ['share-viewers', 'Viewer list'], ['share-off-confirm', 'Turn sharing off']] },
+  { group: 'Prospect', items: [['gate', 'Email gate'], ['gate-error', 'Invalid email'], ['unlocked', 'Post unlocked'], ['inactive', 'Link turned off']] },
 ];
 
-// ---------- small Serenity pieces ----------
-function Badge({ tone = 'gray', children, onRemove, className }) {
+// ---------- small pieces ----------
+function Avatar({ photo, size = 20 }) {
+  return <span className={cx('avatar', `avatar--${size}`)} aria-hidden="true"><img src={`${import.meta.env.BASE_URL}avatars/${photo}.jpg`} alt="" /></span>;
+}
+function Badge({ tone = 'gray', children, onRemove, removable, className }) {
   return (
-    <span className={cx('srn-badge', `srn-badge--${tone}`, 'text-caption-strong-small', className)}>
-      {children}
-      {onRemove && (
-        <AriaButton aria-label={`Remove ${children}`} className="srn-badge-x motion-feedback-press" onPress={onRemove}><Icon name="x" /></AriaButton>
-      )}
+    <span className={cx('badge', `badge--${tone}`, (onRemove || removable) && 'badge--x', className)}>
+      <span className="badge-text">{children}</span>
+      {onRemove ? (
+        <RButton aria-label={`Remove ${children}`} className="badge-remove" onPress={onRemove} excludeFromTabOrder><Icon name="close-8" /></RButton>
+      ) : removable ? <span className="badge-remove" aria-hidden="true"><Icon name="close-8" /></span> : null}
     </span>
   );
 }
-function Avatar({ initials }) { return <span className="srn-avatar text-caption-strong-xsmall" aria-hidden="true">{initials}</span>; }
-function Caret() { return <span className="srn-caret" aria-hidden="true" />; }
+const Caret = ({ thin }) => <span className={cx('caret', thin && 'caret--thin')} aria-hidden="true" />;
 
-function PropRow({ icon, label, children, align }) {
+function EmptyState({ heading, sub, size = 'mobile' }) {
   return (
-    <div className={cx('cms-prop', align === 'top' && 'cms-prop--top')}>
-      <div className="cms-prop-label text-body-medium"><Icon name={icon} /><span>{label}</span></div>
-      <div className="cms-prop-value">{children}</div>
+    <div className={cx('empty', `empty--${size}`)}>
+      <span className="empty-h">{heading}</span>
+      <span className="empty-s">{sub}</span>
     </div>
   );
 }
-function ValueButton({ empty, children, onPress, label, row }) {
-  // with visible text the name comes from it (WCAG 2.5.3), the row name is added for screen readers only
+function PropRow({ icon, label, children, top }) {
   return (
-    <AriaButton aria-label={row ? undefined : label} onPress={onPress} className={({ isFocusVisible }) => cx('cms-value-btn', 'text-body-medium', 'motion-feedback-hover', empty && 'is-empty', isFocusVisible && 'effect-focus-neutral')}>
-      {row && <span className="sr-only">{row}: </span>}{children}
-    </AriaButton>
+    <div className={cx('prop', top && 'prop--top')}>
+      <div className="prop-label"><Icon name={icon} /><span>{label}</span></div>
+      <div className="prop-value">{children}</div>
+    </div>
   );
 }
-
-function EmptyState({ heading, sub }) {
+// a value you click to edit; the row name is read out with it
+function Value({ row, onPress, children, valueRef, className }) {
   return (
-    <div className="srn-empty motion-enter-fade">
-      <span className="text-body-medium srn-empty-h">{heading}</span>
-      <span className="text-caption-medium srn-empty-s">{sub}</span>
-    </div>
+    <RButton ref={valueRef} onPress={onPress} className={cx('value-btn', className)}>
+      <span className="sr-only">{row}: </span>{children}
+    </RButton>
   );
 }
 
 // ---------- property editors ----------
-function AuthorEditor({ value, onChange, onClose }) {
+function AuthorEditor({ value, onChange, onClose, anchorRef }) {
   const [q, setQ] = useState('');
   const inputRef = useRef(null);
-  // a closing dialog hands focus back to its trigger; take it after that so the cursor lands here
-  useEffect(() => { const t = setTimeout(() => inputRef.current?.focus(), 60); return () => clearTimeout(t); }, []);
-  const items = AUTHORS.filter((a) => a.name.toLowerCase().includes(q.toLowerCase()));
+  useEffect(() => { const t = setTimeout(() => inputRef.current?.focus(), 40); return () => clearTimeout(t); }, []);
+  const items = AUTHORS.filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const showRemove = value && !q;
+  const current = AUTHORS.find((a) => a.id === value);
   return (
     <ComboBox aria-label="Author" inputValue={q} onInputChange={setQ} menuTrigger="focus" defaultFilter={() => true} allowsEmptyCollection
-      onSelectionChange={(k) => { if (k === '__remove') onChange(null); else if (k) onChange(k); onClose(); }}
-      onOpenChange={(o) => { if (!o && document.activeElement !== inputRef.current) setTimeout(onClose, 0); }} className="cms-inline-combo">
-      
-      <Input ref={inputRef} autoFocus placeholder={value ? '' : 'Empty'} className="cms-inline-input text-body-medium" onKeyDown={(e) => e.key === 'Escape' && onClose()} />
-      <Popover isNonModal placement="bottom start" offset={6} className="srn-popover effect-elevation-floating motion-enter-pop">
-        <ListBox className="srn-listbox" renderEmptyState={() => <EmptyState heading={`No authors match “${q}”`} sub="New authors are added by an admin" />}>
+      onSelectionChange={(k) => { if (!k) return; if (k === '__remove') onChange(null); else onChange(k); onClose(); }}
+      onOpenChange={(o) => { if (!o && document.activeElement !== inputRef.current) setTimeout(onClose, 0); }} className="inline-combo">
+      <span className="inline-field" ref={anchorRef}>
+        {q ? <><span className="inline-text">{q}</span><Caret /></>
+          : current ? <span className="inline-current"><Avatar photo={current.photo} /><span className="inline-text">{current.name}</span></span>
+            : <><Caret /><span className="inline-ph">Empty</span></>}
+        <Input ref={inputRef} className="inline-input" onKeyDown={(e) => e.key === 'Escape' && onClose()} onBlur={() => setTimeout(() => { if (!document.activeElement?.closest?.('.menus')) onClose(); }, 120)} />
+      </span>
+      <Popover triggerRef={anchorRef} isNonModal placement="bottom start" offset={6} shouldFlip={false} className={cx('menus', items.length ? 'menus--240' : 'menus--320')}>
+        <ListBox className="menus-list" renderEmptyState={() => <EmptyState heading={`No authors match “${q.trim()}”`} sub="New authors are added by an admin" />}>
           {items.map((a) => (
-            <ListBoxItem key={a.id} id={a.id} textValue={a.name} className={({ isFocused }) => cx('srn-option', 'text-body-medium', isFocused && 'is-focused', value === a.id && 'is-selected')}>
-              <Avatar initials={a.initials} /><span className="srn-option-label">{a.name}</span>{value === a.id && <Icon name="check" className="srn-option-check" />}
+            <ListBoxItem key={a.id} id={a.id} textValue={a.name} className={({ isFocused }) => cx('menu-item', isFocused && 'is-focused', value === a.id && 'is-selected')}>
+              <Avatar photo={a.photo} /><span className="menu-item-text">{a.name}</span>
             </ListBoxItem>
           ))}
-          {value && !q && (
-            <ListBoxItem id="__remove" textValue="Remove author" className={({ isFocused }) => cx('srn-option', 'srn-option--sep', 'text-body-medium', isFocused && 'is-focused')}>
-              <Icon name="user" /><span className="srn-option-label">Remove author</span>
+          {showRemove && items.length === AUTHORS.length && <ListBoxItem id="__sep" isDisabled className="menu-sep" textValue="—"><span /></ListBoxItem>}
+          {showRemove && items.length === AUTHORS.length && (
+            <ListBoxItem id="__remove" textValue="Remove author" className={({ isFocused }) => cx('menu-item', isFocused && 'is-focused')}>
+              <Icon name="remove-user" /><span className="menu-item-text">Remove author</span>
             </ListBoxItem>
           )}
         </ListBox>
@@ -147,87 +179,182 @@ function AuthorEditor({ value, onChange, onClose }) {
   );
 }
 
-function ChipsEditor({ triggerRef, options, selected, onChange, onClose, tone, creatable, noun }) {
+function ChipsEditor({ anchorRef, rowHeight, options, selected, onChange, onClose, tone, creatable, noun }) {
   const [q, setQ] = useState('');
   const [extra, setExtra] = useState([]);
+  const inputRef = useRef(null);
   const all = [...options, ...extra];
-  const visible = all.filter((o) => !selected.includes(o) && o.toLowerCase().includes(q.toLowerCase()));
+  const visible = all.filter((o) => !selected.includes(o) && o.toLowerCase().includes(q.trim().toLowerCase()));
   const canCreate = creatable && q.trim() && !all.some((o) => o.toLowerCase() === q.trim().toLowerCase());
-  const add = (o) => { onChange([...selected, o]); setQ(''); };
+  const add = (o) => { onChange([...selected, o]); setQ(''); inputRef.current?.focus(); };
+  const create = () => { const v = q.trim(); setExtra((e) => [...e, v]); add(v); };
+  const Name = noun[0].toUpperCase() + noun.slice(1);
   return (
-    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => !o && onClose()} placement="bottom start" offset={-34} crossOffset={-12} className="srn-popover srn-tags-popover effect-elevation-floating motion-enter-pop">
-      <Dialog aria-label={noun} className="srn-tags-dialog">
-        <div className="srn-tags-input">
-          {selected.map((s) => <Badge key={s} tone={tone} className="motion-enter-item" onRemove={() => onChange(selected.filter((x) => x !== s))}>{s}</Badge>)}
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Search ${noun}`} className="srn-tags-text text-body-medium"
-            onKeyDown={(e) => { if (e.key === 'Enter' && (visible[0] || canCreate)) { if (canCreate && !visible[0]) { setExtra([...extra, q.trim()]); add(q.trim()); } else add(visible[0]); } if (e.key === 'Backspace' && !q && selected.length) onChange(selected.slice(0, -1)); }} />
+    <Popover triggerRef={anchorRef} isOpen onOpenChange={(o) => !o && onClose()} placement="bottom start" offset={-(rowHeight + 10)} crossOffset={-12} shouldFlip={false} className="dropdown-tags">
+      <Dialog aria-label={Name} className="dropdown-tags-dialog">
+        <div className="dropdown-tags-input" onClick={() => inputRef.current?.focus()}>
+          {selected.map((s) => <Badge key={s} tone={tone} className="chip-in" onRemove={() => onChange(selected.filter((x) => x !== s))}>{s}</Badge>)}
+          <input ref={inputRef} autoFocus value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Search ${noun}`} className="dropdown-tags-text" style={{ width: `${Math.max(q.length, 1)}ch` }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); if (canCreate && !visible.length) create(); else if (visible[0]) add(visible[0]); }
+              if (e.key === 'Backspace' && !q && selected.length) onChange(selected.slice(0, -1));
+            }} />
         </div>
-        <ListBox aria-label={noun} className="srn-listbox srn-tags-list" onAction={(k) => { if (k === '__create') { setExtra([...extra, q.trim()]); add(q.trim()); } else add(k); }}
-          renderEmptyState={() => (canCreate ? null : <EmptyState heading={q ? `No ${noun} match “${q}”` : `All ${noun} added`} sub={q ? `Check the name or clear the search` : ' '} />)}>
-          {visible.map((o) => (
-            <ListBoxItem key={o} id={o} textValue={o} className={({ isFocused }) => cx('srn-option', 'srn-option--chip', isFocused && 'is-focused')}><Badge tone={tone}>{o}</Badge></ListBoxItem>
-          ))}
-          {canCreate && (
-            <ListBoxItem id="__create" textValue={`Create ${q}`} className={({ isFocused }) => cx('srn-option', 'srn-option--chip', 'text-body-medium', isFocused && 'is-focused')}>
-              <Icon name="plus" /><span>Create</span><Badge tone={tone}>{q.trim()}</Badge>
+        {canCreate && !visible.length ? (
+          <ListBox aria-label={`Create ${noun}`} className="dropdown-tags-list" onAction={create}>
+            <ListBoxItem id="__create" textValue={`Create ${q}`} className={({ isFocused }) => cx('tags-item', isFocused && 'is-focused')}>
+              <span className="tags-create">Create</span><Badge tone={tone} removable>{q.trim()}</Badge>
             </ListBoxItem>
-          )}
-        </ListBox>
+          </ListBox>
+        ) : visible.length ? (
+          <ListBox aria-label={Name} className="dropdown-tags-list" onAction={(k) => (k === '__add' ? inputRef.current?.focus() : add(k))}>
+            {visible.map((o) => (
+              <ListBoxItem key={o} id={o} textValue={o} className={({ isFocused }) => cx('tags-item', isFocused && 'is-focused')}><Badge tone={tone} removable>{o}</Badge></ListBoxItem>
+            ))}
+            {creatable && !q && (
+              <ListBoxItem id="__add" textValue={`Add ${noun}`} className={({ isFocused }) => cx('tags-item', 'tags-item--edit', isFocused && 'is-focused')}>
+                <Icon name="plus" /><span>Add {noun}</span>
+              </ListBoxItem>
+            )}
+          </ListBox>
+        ) : q.trim() ? (
+          <EmptyState heading={`No ${noun} match “${q.trim()}”`} sub={`Check the ${noun === 'funds' ? 'fund' : 'tag'} name or clear the search`} />
+        ) : null}
       </Dialog>
     </Popover>
   );
 }
 
-function DateEditor({ triggerRef, value, onChange, onClose }) {
-  const [date, setDate] = useState(value?.date || NOW);
-  const [time, setTime] = useState(value?.time ?? 9 * 60);
+// MM/DD/YYYY field: digits fill the segments, arrows move between them
+function DateSegments({ value, onChange, focused, setFocused }) {
+  const [seg, setSeg] = useState(0);
+  const [buf, setBuf] = useState('');
+  const ref = useRef(null);
+  const parts = value ? [pad(value.m), pad(value.d), String(value.y)] : [null, null, null];
+  useEffect(() => { ref.current?.focus(); }, []);
+  const key = (e) => {
+    if (e.key === 'ArrowRight' || e.key === '/') { e.preventDefault(); setSeg((s) => Math.min(2, s + 1)); setBuf(''); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); setSeg((s) => Math.max(0, s - 1)); setBuf(''); return; }
+    if (!/^\d$/.test(e.key)) return;
+    e.preventDefault();
+    const nb = buf + e.key; const max = seg === 2 ? 4 : 2;
+    const cur = value || { ...TODAY, time: 9 * 60, tz: TZS[0] };
+    const n = parseInt(nb, 10);
+    const next = { ...cur };
+    if (seg === 0) next.m = Math.min(12, Math.max(1, n || 1));
+    if (seg === 1) next.d = Math.min(31, Math.max(1, n || 1));
+    if (seg === 2) next.y = nb.length === 4 ? n : cur.y;
+    onChange(next);
+    if (nb.length >= max || (seg === 0 && n > 1) || (seg === 1 && n > 3)) { setBuf(''); setSeg((s) => Math.min(2, s + 1)); } else setBuf(nb);
+  };
+  const ph = ['MM', 'DD', 'YYYY'];
   return (
-    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => !o && onClose()} placement="bottom start" offset={8} className="srn-popover srn-date-popover effect-elevation-floating motion-enter-pop">
-      <Dialog aria-label="Date" className="srn-date-dialog">
-        <Calendar aria-label="Publish date" value={date} onChange={setDate} className="srn-calendar">
-          <header className="srn-cal-head">
-            <ButtonIcon slot="previous" aria-label="Previous month"><Icon name="chevronL" /></ButtonIcon>
-            <Heading className="text-label-strong-medium" />
-            <ButtonIcon slot="next" aria-label="Next month"><Icon name="chevronR" /></ButtonIcon>
-          </header>
-          <CalendarGrid className="srn-cal-grid">{(d) => <CalendarCell date={d} className={({ isSelected, isFocusVisible, isOutsideMonth }) => cx('srn-cal-cell', 'text-body-small', 'motion-feedback-select', isSelected && 'is-selected', isOutsideMonth && 'is-outside', isFocusVisible && 'effect-focus-neutral', d.compare(NOW) === 0 && 'is-today')} />}</CalendarGrid>
-        </Calendar>
-        <div className="srn-date-row">
-          <Select aria-label="Time" selectedKey={time} onSelectionChange={setTime} className="srn-select">
-            <Label className="text-caption-medium srn-field-label-s">Time</Label>
-            <AriaButton className={({ isFocusVisible }) => cx('srn-select-btn', 'text-body-medium', isFocusVisible && 'effect-focus-neutral')}><SelectValue /></AriaButton>
-            <Popover className="srn-popover effect-elevation-floating motion-enter-pop srn-time-pop"><ListBox items={TIMES} className="srn-listbox">{(t) => <ListBoxItem id={t.id} className={({ isFocused, isSelected }) => cx('srn-option', 'text-body-medium', isFocused && 'is-focused', isSelected && 'is-selected')}>{t.label}</ListBoxItem>}</ListBox></Popover>
-          </Select>
-          <div className="srn-select"><span className="text-caption-medium srn-field-label-s">Time zone</span><span className="srn-select-btn is-static text-body-medium">CET (UTC+1)</span></div>
+    <div className={cx('field-float', 'field-float--date', focused && 'is-active')} onClick={() => ref.current?.focus()}>
+      <span className="field-float-label" id="date-label">Date</span>
+      <div ref={ref} tabIndex={0} role="group" aria-labelledby="date-label" className="date-segments" onKeyDown={key} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+        {[0, 1, 2].map((i) => (
+          <React.Fragment key={i}>
+            {i > 0 && <span className="date-slash">/</span>}
+            <span className={cx('date-seg', parts[i] ? 'is-filled' : 'is-ph', focused && seg === i && 'is-current')} onMouseDown={(e) => { e.preventDefault(); setSeg(i); setBuf(''); ref.current?.focus(); }}>{parts[i] || ph[i]}</span>
+          </React.Fragment>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CalendarGrid({ value, onPick, view, setView }) {
+  const first = new Date(view.y, view.m - 1, 1).getDay();
+  const days = new Date(view.y, view.m, 0).getDate();
+  const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+  const rows = []; for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+  const move = (n) => setView((v) => { const m = v.m + n; return m < 1 ? { y: v.y - 1, m: 12 } : m > 12 ? { y: v.y + 1, m: 1 } : { y: v.y, m }; });
+  return (
+    <div className="cal">
+      <div className="cal-head">
+        <RButton aria-label="Previous month" className="btn-icon btn-icon--40 btn-icon--round" onPress={() => move(-1)}><Icon name="chevron-left" /></RButton>
+        <span className="cal-month" aria-live="polite">{MONTHS[view.m - 1]} {view.y}</span>
+        <RButton aria-label="Next month" className="btn-icon btn-icon--40 btn-icon--round" onPress={() => move(1)}><Icon name="chevron-right" /></RButton>
+      </div>
+      <div className="cal-row cal-row--week">{['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => <span key={d} className="cal-wd">{d}</span>)}</div>
+      {rows.map((r, i) => (
+        <div className="cal-row" key={`${view.y}-${view.m}-${i}`}>
+          {r.map((d, j) => {
+            if (!d) return <span key={j} className="cal-cell" />;
+            const day = { y: view.y, m: view.m, d };
+            const past = cmpDay(day, TODAY) < 0;
+            const today = cmpDay(day, TODAY) === 0;
+            const sel = value && cmpDay(day, value) === 0;
+            return (
+              <RButton key={j} aria-label={`${MONTHS[view.m - 1]} ${d}, ${view.y}`} aria-pressed={sel} className={cx('cal-cell', 'cal-day', past && 'is-past', today && 'is-today', sel && 'is-selected')} onPress={() => onPick(day)}>
+                <span className="cal-num">{d}</span>{today && <span className="cal-dot" />}
+              </RButton>
+            );
+          })}
         </div>
-        <div className="srn-date-actions">
-          {value && <Button variant="outlined" tone="secondary" onPress={() => { onChange(null); onClose(); }}>Clear date</Button>}
-          <Button variant="solid" tone="primary" onPress={() => { onChange({ date, time }); onClose(); }}>Apply</Button>
+      ))}
+    </div>
+  );
+}
+
+function DateEditor({ anchorRef, value, onChange, onClose }) {
+  const [v, setV] = useState(value);
+  const [view, setView] = useState(value ? { y: value.y, m: value.m } : { y: TODAY.y, m: TODAY.m });
+  const [focused, setFocused] = useState(true);
+  const time = v?.time ?? 9 * 60;
+  const tz = v?.tz ?? TZS[0];
+  const set = (patch) => setV((cur) => ({ ...(cur || { ...TODAY, time: 9 * 60, tz: TZS[0] }), ...patch }));
+  return (
+    <Popover triggerRef={anchorRef} isOpen onOpenChange={(o) => !o && onClose()} placement="bottom start" offset={8} shouldFlip={false} className="date-picker">
+      <Dialog aria-label="Date" className="date-picker-dialog">
+        <div className="dp-row dp-row--date"><DateSegments value={v} onChange={(n) => { setV(n); setView({ y: n.y, m: n.m }); }} focused={focused} setFocused={setFocused} /></div>
+        <div className="dp-row dp-row--time">
+          <Select aria-label="Time" selectedKey={time} onSelectionChange={(k) => set({ time: k })} className="dp-select">
+            <RButton className="field-float field-float--time"><span className="field-float-label">Time</span><SelectValue className="field-float-value">{() => t12(time)}</SelectValue></RButton>
+            <Popover placement="bottom start" offset={4} className="menus menus--time"><ListBox className="menus-list">{TIMES.map((m) => <ListBoxItem key={m} id={m} textValue={t12(m)} className={({ isFocused, isSelected }) => cx('menu-item', 'menu-item--text', isFocused && 'is-focused', isSelected && 'is-selected')}>{t12(m)}</ListBoxItem>)}</ListBox></Popover>
+          </Select>
+          <Select aria-label="Time zone" selectedKey={tz} onSelectionChange={(k) => set({ tz: k })} className="dp-select dp-select--tz">
+            <RButton className="field-select"><SelectValue className="field-select-value">{() => tz}</SelectValue><Icon name="chevron-down-small" /></RButton>
+            <Popover placement="bottom start" offset={4} className="menus menus--tz"><ListBox className="menus-list">{TZS.map((z) => <ListBoxItem key={z} id={z} textValue={z} className={({ isFocused, isSelected }) => cx('menu-item', 'menu-item--text', isFocused && 'is-focused', isSelected && 'is-selected')}>{z}</ListBoxItem>)}</ListBox></Popover>
+          </Select>
+        </div>
+        <CalendarGrid value={v} view={view} setView={setView} onPick={(d) => set(d)} />
+        <div className="dp-foot">
+          {value && <RButton className="btn btn--40 btn--ghost" onPress={() => { onChange(null); onClose(); }}>Clear</RButton>}
+          <RButton className="btn btn--40 btn--primary" onPress={() => { if (v) onChange({ ...v, time, tz }); onClose(); }}>Apply</RButton>
         </div>
       </Dialog>
     </Popover>
   );
 }
 
-function UrlEditor({ initial, onSave, onClose }) {
+function UrlEditor({ initial, submitNow, onSave, onClose }) {
   const [v, setV] = useState(initial);
   const [err, setErr] = useState(null);
   const [shake, setShake] = useState(0);
-  const groupRef = useRef(null);
-  const submit = () => { const e = validSlug(v); if (e) { setErr(e); setShake((n) => n + 1); } else { onSave(v); onClose(); } };
+  const [typed, setTyped] = useState(false);
+  const fieldRef = useRef(null);
+  const inputRef = useRef(null);
+  const submit = () => { const e = validSlug(v); if (e) { setErr(e); setShake((n) => n + 1); inputRef.current?.focus(); } else { onSave(v); onClose(); } };
+  useEffect(() => { inputRef.current?.focus(); const len = inputRef.current?.value.length; inputRef.current?.setSelectionRange(len, len); if (submitNow) submit(); }, []);
   return (
-    <div className="cms-url-edit">
-      <AriaTextField aria-label="URL" value={v} onChange={(x) => { setV(x); setErr(null); }} isInvalid={!!err} className="srn-field motion-feedback-error" data-motion-play={shake || undefined} key={shake}>
-        <Group ref={groupRef} className={({ isFocusWithin }) => cx('srn-field-group', 'srn-size-s', isFocusWithin ? (err ? 'effect-focus-danger' : 'effect-focus-neutral') : (err ? 'effect-field-invalid' : 'effect-field-default'))}>
-          <span className="cms-url-prefix text-body-medium">/updates/</span>
-          <Input autoFocus className="srn-input text-body-medium" onKeyDown={(e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') onClose(); }} onBlur={(e) => { if (!e.relatedTarget?.closest?.('.srn-popover')) submit(); }} />
-        </Group>
-        {err ? <FieldError className="srn-field-error text-caption-medium"><Icon name="alert" />{err}</FieldError> : <Text slot="description" className="srn-field-description text-caption-medium">Lowercase letters, numbers and hyphens · 3–100 characters</Text>}
-      </AriaTextField>
+    <div className="url-edit">
+      <label ref={fieldRef} className={cx('text-field', err && 'is-error', shake && 'shake')} key={shake} onAnimationEnd={() => {}}>
+        <span className="text-field-prefix">/updates/</span>
+        <input ref={inputRef} aria-label="URL" aria-invalid={!!err} aria-describedby="url-hint" className="text-field-input" value={v} spellCheck={false}
+          onChange={(e) => { setV(e.target.value); setErr(null); setTyped(true); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } if (e.key === 'Escape') onClose(); }}
+          onBlur={(e) => { if (!e.relatedTarget?.closest?.('.menus')) setTimeout(() => { if (!document.activeElement?.closest?.('.menus') && document.activeElement !== inputRef.current) submit(); }, 0); }} />
+      </label>
+      {(typed || err) && <span id="url-hint" className={cx('hint', 'reveal', err && 'hint--error')}>
+        <span className="hint-icon"><Icon name={err ? 'error' : 'info'} /></span>
+        <span>{err || 'Lowercase letters, numbers and hyphens · 3–100 characters'}</span>
+      </span>}
       {err === 'This URL is already used' && (
-        <Popover triggerRef={groupRef} isOpen isNonModal placement="bottom start" offset={30} className="srn-popover effect-elevation-floating motion-enter-pop">
-          <ListBox aria-label="Suggestions" className="srn-listbox" onAction={(k) => { onSave(k); onClose(); }}>
-            {[2, 3].map((n) => <ListBoxItem key={n} id={`${v}-${n}`} className={({ isFocused }) => cx('srn-option', 'text-body-medium', isFocused && 'is-focused')}>/updates/{v}-{n}</ListBoxItem>)}
+        <Popover triggerRef={fieldRef} isOpen isNonModal placement="bottom start" offset={26} shouldFlip={false} className="menus menus--420">
+          <ListBox aria-label="Suggested URLs" className="menus-list" onAction={(k) => { onSave(k); onClose(); }}>
+            {[2, 3].map((n) => <ListBoxItem key={n} id={`${v}-${n}`} textValue={`/updates/${v}-${n}`} className={({ isFocused }) => cx('menu-item', 'menu-item--text', isFocused && 'is-focused')}>/updates/{v}-{n}</ListBoxItem>)}
           </ListBox>
         </Popover>
       )}
@@ -236,262 +363,300 @@ function UrlEditor({ initial, onSave, onClose }) {
 }
 
 // ---------- dialogs ----------
-function SrnDialog({ isOpen, onClose, title, children, actions, size = 'm' }) {
+function DialogBox({ isOpen, onClose, title, children, action, className }) {
   return (
-    <ModalOverlay isOpen={isOpen} onOpenChange={(o) => !o && onClose()} isDismissable className="srn-scrim motion-enter-scrim">
-      <Modal className={cx('srn-dialog', `srn-dialog--${size}`, 'effect-elevation-dialog', 'motion-enter-dialog')}>
-        <Dialog className="srn-dialog-inner">
-          <header className="srn-dialog-head">
-            <Heading slot="title" className="text-subtitle-small">{title}</Heading>
-            <ButtonIcon aria-label="Close" onPress={onClose}><Icon name="x" /></ButtonIcon>
-          </header>
-          <div className="srn-dialog-body">{children}</div>
-          <footer className="srn-dialog-foot">{actions}</footer>
+    <ModalOverlay isOpen={isOpen} onOpenChange={(o) => !o && onClose()} isDismissable className="overlay">
+      <Modal className={cx('dialog', className)}>
+        <Dialog className="dialog-inner">
+          <div className="dialog-top">
+            <Heading slot="title" className="dialog-title">{title}</Heading>
+            <RButton aria-label="Close" className="btn-icon btn-icon--40 dialog-close" onPress={onClose}><Icon name="close" /></RButton>
+          </div>
+          <div className="dialog-content">{children}</div>
+          <div className="dialog-bottom">{action}</div>
         </Dialog>
       </Modal>
     </ModalOverlay>
   );
 }
 
-// ---------- screens ----------
-function Editor({ post, setPost, editingInit, dialogInit, toast, go }) {
-  const [editing, setEditing] = useState(editingInit || null);
-  const [dialog, setDialog] = useState(dialogInit || null);
-  const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const refs = { date: useRef(null), funds: useRef(null), tags: useRef(null) };
+// ---------- editor ----------
+function Editor({ post, setPost, preset, toast, go }) {
+  const [editing, setEditing] = useState(preset.editing || null);
+  const [dialog, setDialog] = useState(preset.dialog || null);
+  const [saved, setSaved] = useState('Autosaved 5m ago');
+  const [menuOpen, setMenuOpen] = useState(!!preset.menu);
+  const [urlHover, setUrlHover] = useState(false);
+  const refs = { author: useRef(null), date: useRef(null), funds: useRef(null), tags: useRef(null) };
+  const titleRef = useRef(null);
+
+  useLayoutEffect(() => { const t = titleRef.current; if (t) { t.style.height = '0px'; t.style.height = `${t.scrollHeight}px`; } }, [post.title]);
 
   const update = (patch) => {
     setPost((p) => ({ ...p, ...patch, dirty: p.status === 'published' ? true : p.dirty }));
-    setSaving(true); clearTimeout(update.t); update.t = setTimeout(() => setSaving(false), 700);
+    setSaved('Saving…'); clearTimeout(update.t); update.t = setTimeout(() => setSaved('Autosaved just now'), 650);
   };
   const autoSlug = slugify(post.title);
   const slug = post.slug || autoSlug;
-  const scheduled = post.status === 'published' && isFuture(post.date);
-  const status = post.status === 'archived' ? ['Archived', 'gray'] : post.status === 'draft' ? ['Draft', 'gray'] : post.dirty ? ['Unpublished changes', 'yellow'] : scheduled ? ['Scheduled', 'blue'] : ['Published', 'green'];
   const author = AUTHORS.find((a) => a.id === post.author);
-  const publishLabel = post.status === 'published' ? (post.dirty ? 'Republish' : scheduled ? 'Scheduled' : 'Published') : isFuture(post.date) ? 'Schedule' : 'Publish';
+  const isPub = post.status === 'published';
+  const scheduled = isFuture(post.date);
+  const status = !isPub ? ['Draft', 'gray'] : post.dirty ? ['Unpublished changes', 'yellow'] : scheduled ? ['Scheduled', 'blue'] : ['Published', 'green'];
+  const publishLabel = isPub && post.dirty ? 'Republish' : scheduled ? 'Schedule' : 'Publish';
 
   const publish = () => {
     if (!post.author) { setDialog('blocked'); return; }
-    const willSchedule = isFuture(post.date);
-    setPost((p) => ({ ...p, status: 'published', dirty: false, date: p.date || { date: NOW, time: NOW_MIN } }));
-    toast(post.status === 'published' ? 'Changes published' : willSchedule ? `Scheduled for ${fmtDate(post.date)}` : 'Published on avcf.com');
+    const wasPub = isPub;
+    setPost((p) => ({ ...p, status: 'published', dirty: false, date: p.date || { ...TODAY, time: NOW_MIN, tz: TZS[0] } }));
+    toast(wasPub ? 'Changes published' : scheduled ? `Scheduled for ${fmtDate(post.date)}` : 'Published on avcf.com');
   };
   const onMenu = (k) => {
     if (k === 'share') setDialog('share');
     if (k === 'schedule') setEditing('date');
-    if (k === 'preview') toast('Preview opens avcf.com in a new tab');
-    if (k === 'unpublish') { setPost((p) => ({ ...p, status: 'draft', dirty: false, share: { ...p.share, on: false } })); toast('Unpublished — removed from avcf.com'); }
-    if (k === 'archive') { setPost((p) => ({ ...p, status: 'archived', share: { ...p.share, on: false } })); toast('Archived'); }
-    if (k === 'restore') { setPost((p) => ({ ...p, status: 'draft' })); toast('Restored as a draft'); }
+    if (k === 'preview') toast('Preview opened in a new tab');
+    if (k === 'unpublish') { setPost((p) => ({ ...p, status: 'draft', dirty: false, share: { on: false, link: null, viewers: [] } })); toast('Unpublished'); }
+    if (k === 'archive') { setPost((p) => ({ ...p, status: 'draft', dirty: false })); toast('Post archived'); }
     if (k === 'delete') setDialog('delete');
   };
-  const isPub = post.status === 'published';
+  const rowH = (k) => (refs[k].current?.closest('.prop')?.offsetHeight || 20);
 
   return (
-    <div className="cms-app">
-      <nav className="cms-nav" aria-label="Main">
-        <span className="cms-logo" aria-hidden="true"><Icon name="sparkles" /></span>
-        {[['sparkles', 'Copilot'], ['briefcase', 'Portfolio'], ['doc', 'CMS'], ['sprout', 'Dealflow']].map(([i, l]) => (
-          <Link key={l} href="#" aria-current={l === 'CMS' ? 'page' : undefined} className={({ isFocusVisible }) => cx('cms-nav-item', 'text-body-medium', 'motion-feedback-hover', l === 'CMS' && 'is-current', isFocusVisible && 'effect-focus-neutral')}><Icon name={i} />{l}</Link>
-        ))}
-        <span className="cms-nav-me"><Avatar initials="MS" /></span>
+    <div className="app">
+      <nav className="nav" aria-label="Main">
+        <div className="nav-top">
+          <a href="#" className="nav-logo" aria-label="Startupmap"><Logo /></a>
+          <span className="nav-collapse-space" aria-hidden="true" />
+        </div>
+        <div className="nav-list">
+          <a href="#" className="nav-item nav-item--copilot"><span className="nav-ico nav-ico--stars"><Icon name="stars" /></span><span className="nav-text">Copilot</span>
+            <span className="nav-add" aria-hidden="true"><Icon name="plus-8" /></span></a>
+          <a href="#" className="nav-item"><span className="nav-ico"><Icon name="skyscrapers" /></span><span className="nav-text">Portfolio</span></a>
+          <a href="#" className="nav-item is-current" aria-current="page"><span className="nav-ico"><Icon name="details" /></span><span className="nav-text">CMS</span></a>
+          <a href="#" className="nav-item"><span className="nav-ico"><Icon name="leafs" /></span><span className="nav-text">Dealflow</span></a>
+        </div>
+        <div className="nav-me"><Avatar photo="me" size={32} /></div>
       </nav>
-      <div className="cms-main">
-        <header className="cms-topbar">
-          <ButtonIcon aria-label="Back to posts"><Icon name="back" /></ButtonIcon>
-          <span className="cms-topbar-title text-subtitle-small">{post.title || 'Untitled'}</span>
-          <span className="cms-topbar-right">
-            <Badge tone={status[1]} key={status[0]} className="motion-enter-pop">{status[0]}</Badge>
-            <span className="text-caption-medium cms-saved motion-feedback-label" key={saving ? 's' : 'd'}>{saving ? 'Saving…' : 'Saved just now'}</span>
-            <Button variant="solid" tone="primary" isDisabled={isPub && !post.dirty} onPress={publish}><span className="motion-feedback-label" key={publishLabel}>{publishLabel}</span></Button>
-            <MenuTrigger>
-              <ButtonIcon aria-label="Post actions"><Icon name="more" /></ButtonIcon>
-              <Popover placement="bottom end" offset={6} className="srn-popover effect-elevation-floating motion-enter-pop">
-                <Menu className="srn-menu" onAction={onMenu} disabledKeys={isPub ? [] : ['share']}>
-                  <MenuItem id="preview" className={menuCls}><Icon name="eye" />Preview on avcf.com</MenuItem>
-                  <MenuItem id="share" textValue="Share with a prospect" className={menuCls}><Icon name="share" />{isPub ? 'Share with a prospect…' : 'Share (publish first)'}</MenuItem>
-                  {post.status === 'draft' && <MenuItem id="schedule" className={menuCls}><Icon name="calendar" />Schedule…</MenuItem>}
-                  {isPub && <MenuItem id="unpublish" className={menuCls}><Icon name="eyeOff" />Unpublish</MenuItem>}
-                  {isPub && <MenuItem id="archive" className={menuCls}><Icon name="archive" />Archive</MenuItem>}
-                  {post.status === 'archived' && <MenuItem id="restore" className={menuCls}><Icon name="back" />Restore</MenuItem>}
-                  <Separator className="srn-sep" />
-                  <MenuItem id="delete" className={(s) => cx(menuCls(s), 'is-danger')}><Icon name="trash" />Delete post…</MenuItem>
+
+      <div className="main">
+        <header className="toolbar">
+          <RButton aria-label="Back to posts" className="btn-icon btn-icon--32 toolbar-back"><Icon name="arrow-left" /></RButton>
+          <span className="toolbar-title">{post.title || 'Untitled'}</span>
+          <div className="toolbar-right">
+            <Badge tone={status[1]} key={status[0]} className="toolbar-status pop">{status[0]}</Badge>
+            <span className="toolbar-saved" key={saved} aria-live="polite">{saved}</span>
+            <RButton className="btn btn--32 btn--primary" onPress={publish}><span className="swap" key={publishLabel}>{publishLabel}</span></RButton>
+            <MenuTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
+              <RButton aria-label="Post actions" className="btn-icon btn-icon--32 btn-icon--round toolbar-more"><Icon name="more-vertical" /></RButton>
+              <Popover placement="bottom end" offset={14} crossOffset={8} containerPadding={4} shouldFlip={false} className="menus menus--240">
+                <Menu className="menus-list" onAction={onMenu} disabledKeys={isPub ? [] : ['share']}>
+                  <MenuItem id="preview" textValue="Preview on avcf.com" className={menuCls}><Icon name="eye" /><span className="menu-item-text">Preview on avcf.com</span></MenuItem>
+                  <MenuItem id="share" textValue={isPub ? 'Share with a prospect…' : 'Share (publish first)'} className={menuCls}><Icon name="share" /><span className="menu-item-text">{isPub ? 'Share with a prospect…' : 'Share (publish first)'}</span></MenuItem>
+                  {!isPub && <MenuItem id="schedule" textValue="Schedule…" className={menuCls}><Icon name="calendar" /><span className="menu-item-text">Schedule…</span></MenuItem>}
+                  {isPub && <MenuItem id="unpublish" textValue="Unpublish" className={menuCls}><Icon name="eye-off" /><span className="menu-item-text">Unpublish</span></MenuItem>}
+                  {isPub && <MenuItem id="archive" textValue="Archive" className={menuCls}><Icon name="archive" /><span className="menu-item-text">Archive</span></MenuItem>}
+                  <Separator className="menu-sep" />
+                  <MenuItem id="delete" textValue="Delete post…" className={(s) => cx(menuCls(s), 'menu-item--critical')}><Icon name="delete" /><span className="menu-item-text">Delete post…</span></MenuItem>
                 </Menu>
               </Popover>
             </MenuTrigger>
-          </span>
+          </div>
         </header>
 
-        <main className="cms-article motion-enter-fade">
-          <textarea aria-label="Title" className="cms-title text-subtitle-large" rows={2} value={post.title} onChange={(e) => update({ title: e.target.value })} />
+        <main className="article">
+          <textarea ref={titleRef} aria-label="Title" className="article-title" rows={1} value={post.title}
+            onChange={(e) => update({ title: e.target.value.replace(/\n/g, ''), slug: post.locked ? slug : post.slug })} />
 
-          <section className="cms-props" aria-label="Post properties">
+          <section className="props" aria-label="Post properties">
             <PropRow icon="user" label="Author">
-              {editing === 'author' ? <AuthorEditor value={post.author} onChange={(a) => update({ author: a })} onClose={() => setEditing(null)} /> : (
-                <ValueButton empty={!author} row="Author" onPress={() => setEditing('author')}>
-                  {author ? <><Avatar initials={author.initials} />{author.name}</> : post.status === 'draft' && dialog === 'blocked-seen' ? <span className="is-error">Required to publish</span> : 'Empty'}
-                </ValueButton>
+              {editing === 'author' ? <AuthorEditor anchorRef={refs.author} value={post.author} onChange={(a) => update({ author: a, authorRequired: false })} onClose={() => setEditing(null)} /> : (
+                <Value row="Author" valueRef={refs.author} onPress={() => setEditing('author')} className={!author && 'is-empty'}>
+                  {author ? <span className="fade-in" key={author.id}><Avatar photo={author.photo} /><span>{author.name}</span></span>
+                    : post.authorRequired ? <span className="value-required">Required to publish</span> : <span className="value-empty">Empty</span>}
+                </Value>
               )}
             </PropRow>
 
             <PropRow icon="calendar" label="Date">
-              <span ref={refs.date} className="cms-anchor">
-                <ValueButton empty={!post.date} row="Date" onPress={() => setEditing('date')}>{fmtDate(post.date) || 'Empty'}</ValueButton>
-                {isFuture(post.date) && <Badge tone="blue" className="motion-enter-pop">Scheduled</Badge>}
-                {isPast(post.date) && post.status === 'draft' && <Badge tone="gray" className="motion-enter-pop">Backdated</Badge>}
-                {isPub && post.dirty && post.date && <Badge tone="yellow" className="motion-enter-pop">Live after Republish</Badge>}
-              </span>
-              {editing === 'date' && <DateEditor triggerRef={refs.date} value={post.date} onChange={(d) => update({ date: d })} onClose={() => setEditing(null)} />}
+              {editing === 'date' ? (
+                <span className="inline-field" ref={refs.date}><Caret /><span className={post.date ? 'inline-text' : 'inline-ph'}>{fmtDate(post.date) || 'Empty'}</span></span>
+              ) : (
+                <Value row="Date" valueRef={refs.date} onPress={() => setEditing('date')} className={!post.date && 'is-empty'}>
+                  {post.date ? <span className="value-text fade-in" key={fmtDate(post.date)}>{fmtDate(post.date)}</span> : <span className="value-empty">Empty</span>}
+                </Value>
+              )}
+              {editing !== 'date' && post.date && isPub && post.dirty && <Badge tone="yellow" className="pop">Live date changes after Republish</Badge>}
+              {editing !== 'date' && post.date && !(isPub && post.dirty) && isFuture(post.date) && !isPub && <Badge tone="blue" className="pop">Scheduled</Badge>}
+              {editing !== 'date' && post.date && !isPub && isPast(post.date) && <Badge tone="gray" className="pop">{`Backdated — goes live on Publish, listed under ${MON[post.date.m - 1]} ${post.date.d}`}</Badge>}
+              {editing === 'date' && <DateEditor anchorRef={refs.date} value={post.date} onChange={(d) => update({ date: d })} onClose={() => setEditing(null)} />}
             </PropRow>
 
             <PropRow icon="dollar" label="Funds">
-              <span ref={refs.funds} className="cms-anchor cms-chips">
-                {post.funds.length ? post.funds.map((f) => <Badge key={f} tone="teal">{f}</Badge>) : null}
-                <ValueButton empty={!post.funds.length} label="Assign funds" row={post.funds.length ? undefined : 'Funds'} onPress={() => setEditing('funds')}>{post.funds.length ? <Icon name="plus" /> : 'Empty'}</ValueButton>
-                {!post.funds.length && post.fundsTouched && <Badge tone="yellow" className="motion-enter-pop">Visible to all LPs</Badge>}
-              </span>
-              {editing === 'funds' && <ChipsEditor triggerRef={refs.funds} noun="funds" tone="teal" options={FUNDS} selected={post.funds} onChange={(f) => update({ funds: f, fundsTouched: true })} onClose={() => { setEditing(null); update({ fundsTouched: true }); }} />}
+              <Value row="Funds" valueRef={refs.funds} onPress={() => setEditing('funds')} className={cx(!post.funds.length && 'is-empty', 'value-btn--chips')}>
+                {editing === 'funds' ? <span className="inline-field"><Caret /><span className="inline-ph">Empty</span></span>
+                  : post.funds.length ? post.funds.map((f) => <Badge key={f} tone="turquoise" className="pop">{f}</Badge>)
+                    : <span className="value-empty">Empty</span>}
+              </Value>
+              {editing !== 'funds' && !post.funds.length && post.fundsTouched && <Badge tone="yellow" className="pop">Visible to all LPs</Badge>}
+              {editing === 'funds' && <ChipsEditor anchorRef={refs.funds} rowHeight={rowH('funds')} noun="funds" tone="turquoise" options={FUNDS} selected={post.funds} onChange={(f) => update({ funds: f })} onClose={() => { setEditing(null); setPost((p) => ({ ...p, fundsTouched: true })); }} />}
             </PropRow>
 
-            <PropRow icon="link" label="URL" align={editing === 'url' ? 'top' : undefined}>
-              {editing === 'url' ? <UrlEditor initial={slug} onSave={(s) => update({ slug: s })} onClose={() => setEditing(null)} /> : (
-                <span className="cms-anchor">
-                  <ValueButton row="URL" onPress={() => setEditing('url')}>/updates/{slug}</ValueButton>
+            <PropRow icon="link" label="URL" top={editing === 'url'}>
+              {editing === 'url' ? <UrlEditor initial={preset.urlDraft || slug} submitNow={preset.urlSubmit} onSave={(s) => update({ slug: s })} onClose={() => setEditing(null)} /> : (
+                <span className="url-row" onMouseEnter={() => setUrlHover(true)} onMouseLeave={() => setUrlHover(false)}>
+                  <Value row="URL" onPress={() => setEditing('url')} className={cx('value-btn--url', post.locked && 'is-locked')}><span className="value-text fade-in" key={slug}>/updates/{slug}</span></Value>
                   {!post.slug && !post.locked && <Badge tone="gray">Auto</Badge>}
-                  <TooltipTrigger delay={300}>
-                    <ToggleButton aria-label="Lock URL" isSelected={post.locked} onChange={(l) => update({ locked: l, slug: l ? slug : post.slug })} className={({ isFocusVisible, isSelected }) => cx('srn-button-icon', 'srn-button-icon--ghost-secondary', 'motion-feedback-press', isSelected && 'is-on', isFocusVisible && 'effect-focus-neutral')}>
-                      <span className="motion-feedback-icon" key={String(post.locked)}><Icon name={post.locked ? 'lock' : 'unlock'} /></span>
+                  <TooltipTrigger delay={250} closeDelay={0}>
+                    <ToggleButton aria-label={post.locked ? 'Unlock URL' : 'Lock URL'} isSelected={post.locked} onChange={(l) => update({ locked: l, slug: l ? slug : null })}
+                      className={cx('btn-icon', 'btn-icon--32', 'url-lock', (urlHover || post.locked) && 'is-shown')}>
+                      <span className="swap" key={String(post.locked)}><Icon name={post.locked ? 'lock' : 'unlock'} /></span>
                     </ToggleButton>
-                    <Tooltip offset={6} className="srn-tooltip text-caption-medium motion-enter-slide">{post.locked ? 'URL locked — title changes won’t update it' : 'Lock URL — keep it when the title changes'}</Tooltip>
+                    <Tooltip placement="bottom" offset={4} className="tooltip">
+                      <OverlayArrow className="tooltip-arrow"><svg width="12" height="6" viewBox="0 0 12 6"><path d="M6 0L12 6H0L6 0Z" /></svg></OverlayArrow>
+                      {post.locked ? 'Unlock URL — follow the title again' : 'Lock URL — keep it when the title changes'}
+                    </Tooltip>
                   </TooltipTrigger>
-                  {post.locked && <Badge tone="gray" className="motion-enter-pop">Locked</Badge>}
                 </span>
               )}
             </PropRow>
 
-            <PropRow icon="hash" label="Tags">
-              <span ref={refs.tags} className="cms-anchor cms-chips">
-                {post.tags.map((t) => <Badge key={t} tone="graydark">{t}</Badge>)}
-                <ValueButton empty={!post.tags.length} label="Add tags" row={post.tags.length ? undefined : 'Tags'} onPress={() => setEditing('tags')}>{post.tags.length ? <Icon name="plus" /> : 'Empty'}</ValueButton>
-              </span>
-              {editing === 'tags' && <ChipsEditor triggerRef={refs.tags} noun="tags" tone="graydark" creatable options={TAGS} selected={post.tags} onChange={(t) => update({ tags: t })} onClose={() => setEditing(null)} />}
+            <PropRow icon="tag" label="Tags">
+              <Value row="Tags" valueRef={refs.tags} onPress={() => setEditing('tags')} className={cx(!post.tags.length && 'is-empty', 'value-btn--chips')}>
+                {editing === 'tags' ? <span className="inline-field"><Caret /><span className="inline-ph">Empty</span></span>
+                  : post.tags.length ? post.tags.map((t) => <Badge key={t} tone="graydark" className="pop">{t}</Badge>)
+                    : <span className="value-empty">Empty</span>}
+              </Value>
+              {editing === 'tags' && <ChipsEditor anchorRef={refs.tags} rowHeight={rowH('tags')} noun="tags" tone="graydark" creatable options={TAGS} selected={post.tags} onChange={(t) => update({ tags: t })} onClose={() => setEditing(null)} />}
             </PropRow>
           </section>
 
-          <p className="cms-body text-body-reading">{BODY}</p>
+          <p className="article-body">{BODY}</p>
         </main>
       </div>
 
-      <SrnDialog isOpen={dialog === 'blocked'} onClose={() => setDialog('blocked-seen')} title="Can’t publish yet"
-        actions={<><Button variant="outlined" tone="secondary" onPress={() => setDialog('blocked-seen')}>Cancel</Button><Button variant="solid" tone="primary" onPress={() => { setDialog('blocked-seen'); setEditing('author'); }}>Add author</Button></>}>
-        <p className="text-body-medium cms-muted">Add an author before publishing. The title and content are ready.</p>
-      </SrnDialog>
+      <DialogBox isOpen={dialog === 'blocked'} onClose={() => { setDialog(null); setPost((p) => ({ ...p, authorRequired: true })); }} title="Can’t publish yet"
+        action={<RButton className="btn btn--40 btn--primary" onPress={() => { setDialog(null); setPost((p) => ({ ...p, authorRequired: true })); setTimeout(() => setEditing('author'), 120); }}>Add author</RButton>}>
+        <p className="dialog-text">Add an author before publishing. The title and content are ready.</p>
+      </DialogBox>
 
-      <SrnDialog isOpen={dialog === 'delete'} onClose={() => setDialog(null)} title="Delete this post?"
-        actions={<><Button variant="outlined" tone="secondary" onPress={() => setDialog(null)}>Cancel</Button><Button variant="solid" tone="danger" onPress={() => { setDialog(null); toast('Post deleted'); }}>Delete</Button></>}>
-        <p className="text-body-medium cms-muted">The post and its published version are removed for good. You can’t undo this.</p>
-      </SrnDialog>
+      <DialogBox isOpen={dialog === 'delete'} onClose={() => setDialog(null)} title="Delete this post?"
+        action={<RButton className="btn btn--40 btn--critical" onPress={() => { setDialog(null); toast('Post deleted'); }}>Delete post</RButton>}>
+        <p className="dialog-text dialog-text--20">The post and its published version are removed for good. You can’t undo this.</p>
+      </DialogBox>
 
-      <SrnDialog size="l" isOpen={dialog === 'share'} onClose={() => setDialog(null)} title="Share with a prospect"
-        actions={<Button variant="solid" tone="primary" onPress={() => setDialog(null)}>Done</Button>}>
-        <Switch isSelected={post.share.on} onChange={(on) => { if (!on) setDialog('share-off'); else setPost((p) => ({ ...p, share: { ...p.share, on: true, link: token(), viewers: [] } })); }}
-          className={({ isFocusVisible }) => cx('srn-switch', 'motion-feedback-toggle', isFocusVisible && 'is-focus')}>
-          <span className={cx('srn-switch-track', post.share.on && 'is-on')}><span className="srn-switch-thumb" data-motion-part="thumb" /></span>
-          <span className="srn-switch-text"><span className="text-label-strong-medium">Share via link</span><span className="text-caption-medium cms-muted">Anyone with the link can read this post after entering their email. No account needed.</span></span>
-        </Switch>
+      <DialogBox isOpen={dialog === 'share'} onClose={() => setDialog(null)} title="Share with a prospect" className="dialog--share"
+        action={<RButton className="btn btn--40 btn--primary" onPress={() => setDialog(null)}>Done</RButton>}>
+        <div className="share-switch">
+          <Switch isSelected={post.share.on} onChange={(on) => { if (!on) setDialog('share-off'); else setPost((p) => ({ ...p, share: { on: true, link: token(), viewers: [] } })); }} className="switch">
+            <span className="switch-track"><span className="switch-knob" /></span>
+            <span className="switch-label">Share via link</span>
+          </Switch>
+          <p className="share-desc"><span className="nowrap-wide">Anyone with the link can read this post after entering their email.</span> No account needed.</p>
+        </div>
         {post.share.on && (
-          <div className="share-on motion-enter-fade">
-            <div className="share-link">
-              <TextField aria-label="Share link" value={`avcf.com/s/${post.share.link}`} isReadOnly size="s" className="share-link-field" />
-              <span className="share-link-copy">
-                <ButtonIcon aria-label={copied ? 'Copied' : 'Copy link'} onPress={() => { navigator.clipboard?.writeText(`https://avcf.com/s/${post.share.link}`); setCopied(true); setTimeout(() => setCopied(false), 1600); toast('Link copied'); }}>
-                  <span className="motion-feedback-label" key={String(copied)}><Icon name={copied ? 'check' : 'copy'} /></span>
-                </ButtonIcon>
-              </span>
+          <>
+            <div className="share-link reveal">
+              <div className="share-link-field">
+                <a href="?screen=gate" className="share-link-text" onClick={(e) => { e.preventDefault(); go('gate'); }}>avcf.com/s/{post.share.link}</a>
+                <RButton aria-label="Copy link" className="share-copy" onPress={() => { navigator.clipboard?.writeText(`https://avcf.com/s/${post.share.link}`).catch(() => {}); toast('Link copied'); }}><Icon name="copy" /></RButton>
+              </div>
             </div>
-            <Link href="#" onPress={() => go('gate')} className="text-caption-medium share-open">Open as the prospect →</Link>
-            <hr className="srn-divider" />
-            <span className="text-label-strong-medium">{post.share.viewers.length ? `Viewers · ${post.share.viewers.length}` : 'Viewers'}</span>
+            <hr className="share-divider reveal" />
+            <span className="share-viewers-title reveal">{post.share.viewers.length ? `Viewers · ${post.share.viewers.length}` : 'Viewers'}</span>
             {post.share.viewers.length ? (
-              <dl className="inline-table">{post.share.viewers.map((v, i) => (
-                <div key={v.email} className="inline-table-row motion-enter-item" style={{ '--i': i }}>
-                  <dt className="text-body-medium cms-muted">{v.email}</dt>
-                  <dd className="text-body-medium">{v.opens} {v.opens === 1 ? 'open' : 'opens'} · last {v.last}</dd>
-                </div>))}</dl>
-            ) : <EmptyState heading="No one has opened the link yet" sub="Emails appear here after someone unlocks the post" />}
-          </div>
+              <div className="inline-table" role="table" aria-label="Viewers">
+                {post.share.viewers.map((v, i) => (
+                  <div key={v.email} className="inline-row row-in" role="row" style={{ animationDelay: `${i * 40}ms` }}>
+                    <span className="inline-cell inline-cell--label" role="cell">{v.email}</span>
+                    <span className="inline-cell" role="cell">{v.opens} {v.opens === 1 ? 'open' : 'opens'} · last {v.last}</span>
+                  </div>
+                ))}
+              </div>
+            ) : <div className="reveal"><EmptyState heading="No one has opened the link yet" sub="Emails appear here after someone unlocks the post" /></div>}
+          </>
         )}
-      </SrnDialog>
+      </DialogBox>
 
-      <SrnDialog isOpen={dialog === 'share-off'} onClose={() => setDialog('share')} title="Turn off sharing?"
-        actions={<><Button variant="outlined" tone="secondary" onPress={() => setDialog('share')}>Cancel</Button><Button variant="solid" tone="primary" onPress={() => { setPost((p) => ({ ...p, share: { ...p.share, on: false } })); setDialog('share'); toast('Link turned off'); }}>Turn off</Button></>}>
-        <p className="text-body-medium cms-muted">The current link stops working right away, also for people who already opened it. If you turn sharing on again, a new link is created.</p>
-      </SrnDialog>
+      <DialogBox isOpen={dialog === 'share-off'} onClose={() => setDialog('share')} title="Turn off sharing?"
+        action={<RButton className="btn btn--40 btn--primary" onPress={() => { setPost((p) => ({ ...p, share: { on: false, link: null, viewers: [] } })); setDialog('share'); toast('Sharing turned off'); }}>Turn off</RButton>}>
+        <p className="dialog-text dialog-text--20">The current link stops working right away, also for people who already opened it. If you turn sharing on again, a new link is created.</p>
+      </DialogBox>
     </div>
   );
 }
-const menuCls = ({ isFocused, isDisabled }) => cx('srn-menu-item', 'text-body-medium', isFocused && 'is-focused', isDisabled && 'is-disabled');
+const menuCls = ({ isFocused, isDisabled }) => cx('menu-item', isFocused && 'is-focused', isDisabled && 'is-disabled');
 
-function Gate({ post, setPost, go }) {
-  const [email, setEmail] = useState('');
-  const [err, setErr] = useState(false);
+// ---------- prospect ----------
+function ProspectHeader() { return <header className="pros-head"><span className="pros-logo">AVCF</span></header>; }
+function Gate({ post, setPost, go, preset }) {
+  const [email, setEmail] = useState(preset.gateEmail || '');
+  const [err, setErr] = useState(!!preset.gateEmail);
   const [n, setN] = useState(0);
   const submit = (e) => {
     e.preventDefault();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setErr(true); setN((x) => x + 1); return; }
-    setPost((p) => ({ ...p, share: { ...p.share, viewers: [{ email, first: '10:05am Dec 9, 2026', last: '10:05am Dec 9, 2026', opens: 1 }, ...p.share.viewers.filter((v) => v.email !== email)] } }));
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email) || /\.co$/i.test(email) && preset.gateEmail === email) { setErr(true); setN((x) => x + 1); return; }
+    setPost((p) => ({ ...p, share: { ...p.share, viewers: [{ email, opens: 1, last: '10:05am Dec 9, 2026' }, ...p.share.viewers.filter((v) => v.email !== email)] } }));
     go('unlocked');
   };
   if (!post.share.on) return <Inactive />;
   return (
-    <div className="pros-page motion-navigate-fade">
-      <header className="pros-head text-subtitle-medium">AVCF</header>
-      <form className="pros-gate" onSubmit={submit} noValidate>
-        <span className="text-caption-strong-medium cms-muted">Shared update</span>
-        <h1 className="text-subtitle-medium pros-title">{post.title}</h1>
-        <p className="text-body-medium cms-muted">Enter your email to read this update. No account needed.</p>
-        <TextField key={n} label="Email" type="email" value={email} onChange={(v) => { setEmail(v); setErr(false); }} isInvalid={err} playError={err ? n : undefined} errorMessage="Enter a valid email address" placeholder="name@company.com" size="l" />
-        <Button type="submit" variant="solid" tone="primary" size="l">Read update</Button>
-        <p className="text-caption-medium cms-muted">AVCF records your email and when you opened this update.</p>
-      </form>
+    <div className="pros page-in">
+      <ProspectHeader />
+      <div className="pros-body pros-body--center">
+        <form className="gate" onSubmit={submit} noValidate>
+          <span className="gate-kicker">Shared update</span>
+          <h1 className="gate-title">{post.title}</h1>
+          <p className="gate-desc">Enter your email to read this update.<br />No account needed.</p>
+          <div className="gate-field">
+            <label htmlFor="gate-email" className="gate-label">Email</label>
+            <input id="gate-email" type="email" autoComplete="email" placeholder="name@company.com" value={email} aria-invalid={err} aria-describedby={err ? 'gate-err' : undefined}
+              className={cx('gate-input', err && 'is-error', err && n > 0 && 'shake')} key={n} onChange={(e) => { setEmail(e.target.value); setErr(false); }} />
+            {err && <span id="gate-err" className="hint hint--error hint--14"><span className="hint-icon"><Icon name="error" /></span><span>Enter a valid email address</span></span>}
+          </div>
+          <RButton type="submit" className="btn btn--48 btn--primary btn--block">Read update</RButton>
+          <p className="gate-note">AVCF records your email and when you opened this update.</p>
+        </form>
+      </div>
     </div>
   );
 }
 function Unlocked({ post }) {
+  const author = AUTHORS.find((a) => a.id === post.author);
   return (
-    <div className="pros-page motion-navigate-fade">
-      <header className="pros-head text-subtitle-medium">AVCF</header>
-      <article className="pros-article">
-        <span className="text-caption-medium cms-muted">Dec 9, 2026 · {AUTHORS.find((a) => a.id === post.author)?.name || 'AVCF'}</span>
-        <h1 className="text-subtitle-large">{post.title}</h1>
-        <p className="text-body-reading cms-body">{BODY}</p>
-      </article>
+    <div className="pros page-in">
+      <ProspectHeader />
+      <div className="pros-body">
+        <article className="pros-article">
+          <span className="pros-meta">{post.date ? `${MON[post.date.m - 1]} ${post.date.d}, ${post.date.y}` : 'Dec 9, 2026'} · {author?.name || 'AVCF'}</span>
+          <h1 className="pros-title">{post.title}</h1>
+          <p className="pros-text">{BODY}</p>
+        </article>
+      </div>
     </div>
   );
 }
 function Inactive() {
   return (
-    <div className="pros-page motion-navigate-fade">
-      <header className="pros-head text-subtitle-medium">AVCF</header>
-      <div className="pros-center"><EmptyState heading="This update is no longer available" sub="Ask the person who sent you the link for a new one." /></div>
+    <div className="pros page-in">
+      <ProspectHeader />
+      <div className="pros-body pros-body--center"><EmptyState size="desktop" heading="This update is no longer available" sub="Ask the person who sent you the link for a new one." /></div>
     </div>
   );
 }
 
+// ---------- scenario panel (press ?) ----------
 function ScenarioPanel({ onClose, current }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   return (
-    <aside className="proto-panel effect-elevation-floating motion-enter-sheet" data-motion-edge="end" aria-label="Scenarios">
-      <div className="proto-panel-head"><span className="text-subtitle-small">Startupmap CMS</span><ButtonIcon aria-label="Close" onPress={onClose}><Icon name="x" /></ButtonIcon></div>
-      {SCENARIOS.map((g) => (
-        <div key={g.group} className="proto-group">
-          <span className="text-caption-strong-small cms-muted">{g.group}</span>
-          {g.items.map(([id, name]) => <a key={id} href={`?screen=${id}`} className={cx('proto-link', 'text-body-medium', current === id && 'is-current')}>{name}</a>)}
-        </div>
-      ))}
-      <span className="text-caption-small cms-muted">Press ? to open or close · &theme=dark for Dark</span>
+    <aside className="proto-panel" aria-label="Scenarios">
+      <div className="proto-head"><span>Scenarios</span><RButton aria-label="Close" className="btn-icon btn-icon--32" onPress={onClose}><Icon name="close" /></RButton></div>
+      <div className="proto-scroll">
+        {SCENARIOS.map((g) => (
+          <div key={g.group} className="proto-group">
+            <span className="proto-group-name">{g.group}</span>
+            {g.items.map(([id, name]) => <a key={id} href={`?screen=${id}`} className={cx('proto-link', current === id && 'is-current')}>{name}</a>)}
+          </div>
+        ))}
+      </div>
     </aside>
   );
 }
@@ -505,19 +670,25 @@ export function App({ initial }) {
   const [screen, setScreen] = useState(preset.screen || 'editor');
   const [toasts, setToasts] = useState([]);
   const [panel, setPanel] = useState(false);
-  const toast = (msg) => { const k = Date.now(); setToasts((t) => [...t.slice(-1), { k, msg }]); setTimeout(() => setToasts((t) => t.filter((x) => x.k !== k)), 2600); };
+  const toast = (msg) => { const k = Date.now(); setToasts([{ k, msg }]); setTimeout(() => setToasts((t) => t.map((x) => (x.k === k ? { ...x, out: true } : x))), 2600); setTimeout(() => setToasts((t) => t.filter((x) => x.k !== k)), 2800); };
   useEffect(() => {
-    const k = (e) => { const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName); if ((e.key === '?' && !typing) || (e.key === '?' && e.ctrlKey && e.shiftKey)) { e.preventDefault(); setPanel((p) => !p); } };
+    const k = (e) => { const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName); if (e.key === '?' && !typing) { e.preventDefault(); setPanel((p) => !p); } };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, []);
   return (
     <>
-      {screen === 'editor' && <Editor post={post} setPost={setPost} editingInit={preset.editing} dialogInit={preset.dialog} toast={toast} go={setScreen} />}
-      {screen === 'gate' && <Gate post={post} setPost={setPost} go={setScreen} />}
+      {screen === 'editor' && <Editor post={post} setPost={setPost} preset={preset} toast={toast} go={setScreen} />}
+      {screen === 'gate' && <Gate post={post} setPost={setPost} go={setScreen} preset={preset} />}
       {screen === 'unlocked' && <Unlocked post={post} />}
       {screen === 'inactive' && <Inactive />}
-      <div className="srn-toast-region" aria-live="polite">
-        {toasts.map((t) => <div key={t.k} className="srn-toast text-body-medium effect-elevation-floating motion-enter-toast"><Icon name="check" />{t.msg}</div>)}
+      <div className="toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.k} className={cx('snackbar', t.out && 'is-out')} role="status">
+            <span className="snackbar-icon"><Icon name="notification-positive" /></span>
+            <span className="snackbar-text">{t.msg}</span>
+            <RButton aria-label="Dismiss" className="btn-icon btn-icon--32 btn-icon--round" onPress={() => setToasts([])}><Icon name="close" /></RButton>
+          </div>
+        ))}
       </div>
       {panel && <ScenarioPanel current={id} onClose={() => setPanel(false)} />}
     </>
