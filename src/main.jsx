@@ -9,5 +9,5 @@ import { App } from './App.jsx';
 
 // ?theme=dark shows the Dark mode, ?screen=<id> opens one screen (the QA script uses both)
 const params = new URLSearchParams(location.search);
-if (params.get('theme')) document.documentElement.dataset.theme = params.get('theme');
+document.documentElement.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light'; // Light by default, whatever the system setting
 createRoot(document.getElementById('root')).render(<App initial={params.get('screen')} />);
